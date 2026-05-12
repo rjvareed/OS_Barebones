@@ -12,7 +12,7 @@ CFLAGS  := -m32 -ffreestanding -nostdlib -fno-builtin \
 ASMFLAGS := -f elf32
 LDFLAGS  := -m elf_i386 -T linker.ld --oformat=elf32-i386 -z noexecstack
 
-OBJS    := boot.o kernel.o
+OBJS    := boot.o kernel.o sound.o image_bmp.o audio_wav.o
 KERNEL  := kernel.bin
 ISO     := os.iso
 ISODIR  := isodir
@@ -24,8 +24,17 @@ all: $(KERNEL)
 boot.o: boot.asm
 	$(ASM) $(ASMFLAGS) -o $@ $<
 
-kernel.o: kernel.c
+kernel.o: kernel.c io.h sound.h
 	$(CC) $(CFLAGS) -c -o $@ $<
+
+sound.o: sound.c io.h sound.h
+	$(CC) $(CFLAGS) -c -o $@ $<
+
+audio_wav.o: audio.wav
+	objcopy -I binary -O elf32-i386 -B i386 $< $@
+
+image_bmp.o: image.bmp
+	objcopy -I binary -O elf32-i386 -B i386 $< $@
 
 $(KERNEL): $(OBJS) linker.ld
 	$(LD) $(LDFLAGS) -o $@ $(OBJS)
@@ -40,8 +49,10 @@ GRUB_I386 := /usr/lib/grub/i386-pc
 iso: $(KERNEL)
 	rm -rf $(ISODIR)
 	mkdir -p $(ISODIR)/boot/grub/i386-pc
+	mkdir -p $(ISODIR)/boot/grub/fonts
 	cp $(KERNEL) $(ISODIR)/boot/
 	cp grub.cfg  $(ISODIR)/boot/grub/
+	cp /usr/share/grub/unicode.pf2 $(ISODIR)/boot/grub/fonts/
 	cp $(GRUB_I386)/*.mod $(ISODIR)/boot/grub/i386-pc/
 	cp $(GRUB_I386)/*.lst $(ISODIR)/boot/grub/i386-pc/ 2>/dev/null || true
 	grub-mkimage \
@@ -64,7 +75,13 @@ iso: $(KERNEL)
 
 # ── QEMU ─────────────────────────────────────────────────────────────────────
 run: iso
-	qemu-system-i386 -cdrom $(ISO) -no-reboot -no-shutdown
+	pw-jack qemu-system-i386 -cdrom $(ISO) \
+		-machine pc -vga std \
+		-accel tcg \
+		-device intel-hda -device hda-duplex,audiodev=snd0 \
+		-audiodev jack,id=snd0,out.connect-ports=system:playback_ \
+		-serial stdio \
+		-no-reboot -no-shutdown 2>&1
 
 # ── Clean ────────────────────────────────────────────────────────────────────
 clean:
