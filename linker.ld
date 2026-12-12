@@ -5,20 +5,27 @@ SECTIONS {
     . = 1M;
 
     .text BLOCK(4K) : ALIGN(4K) {
-        *(.multiboot)   /* multiboot header must come first */
-        *(.text)
+        KEEP(*(.multiboot))   /* multiboot header must be in the first 8 KiB */
+        *(.text .text.*)
     }
 
     .rodata BLOCK(4K) : ALIGN(4K) {
-        *(.rodata)
+        *(.rodata .rodata.*)
     }
 
     .data BLOCK(4K) : ALIGN(4K) {
-        *(.data)
+        *(.data .data.*)
     }
 
     .bss BLOCK(4K) : ALIGN(4K) {
         *(COMMON)
-        *(.bss)
+        *(.bss .bss.*)
+    }
+
+    . = ALIGN(4K);
+    _kernel_end = .;
+
+    /DISCARD/ : {
+        *(.comment) *(.note .note.*) *(.eh_frame .eh_frame_hdr)
     }
 }
